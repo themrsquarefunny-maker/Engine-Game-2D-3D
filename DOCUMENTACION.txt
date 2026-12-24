@@ -1,4 +1,4 @@
-MOTOR v14 — GUÍA DE EVENTOS Y BLOQUES
+MOTOR v15 — GUÍA DE EVENTOS Y BLOQUES
 ====================================
 
 EMPEZAR
@@ -10,6 +10,42 @@ sentido horario. Si mueves un hijo que sigue a su padre, X/Y son locales.
 Ejemplo: en ImageButton usa Al mantener presionado → Visibilidad de Image2
 true; en la sección Al soltar usa Visibilidad false. No necesitas consultar
 la variable cada fotograma si solo reaccionas a estos dos cambios.
+
+NOVEDADES DE LA VERSIÓN 15
+• Importación offline: en Mis proyectos, «Importar proyecto (.zip)» lee un ZIP
+  del almacenamiento del dispositivo. No usa internet, cuentas ni descargas.
+  Acepta una carpeta raíz dentro del ZIP; solo se copian game.json, name.txt,
+  icon.png y archivos planos dentro de assets/. Límites: 4096 entradas, 64 MiB
+  por archivo y 256 MiB descomprimidos. Las rutas con «..», absolutas o fuera
+  de assets/ se ignoran.
+• Nodo 3D (Beta): ＋ Nodo → 3D. Puede ser Modelo 3D, Cámara 3D o Luz 3D.
+  Importa modelos .obj o .glb (hasta 32 MiB) con «Importar modelo del
+  dispositivo». Un GLB puede incluir su textura; también puedes elegir una
+  textura de los assets o usar el color del material. Ajusta posición, giro y
+  escala 3D; «Tamaño del modelo» normaliza el lado mayor. Los nodos 3D se
+  dibujan en una capa propia detrás de los nodos 2D y no cambian los proyectos
+  2D existentes. La primera vez que aparece un modelo se analiza en el hilo de
+  dibujo (puede tardar un instante); después queda en caché. Se usa una sola
+  textura por modelo (la del GLB o la elegida) y los materiales PBR avanzados se
+  simplifican a color y textura base.
+• Luces y cámara 3D: máximo 8 luces (direccional o puntual). Se usa la primera cámara
+  3D activa; si no hay ninguna se usa una cámara por defecto. Los bloques
+  3D: mover, rotar, escala y configurar cámara permiten animarlas.
+• Efectos retro: botón «Efectos retro» en el editor. Pixelación 2D, dithering
+  Bayer, reducción de bits de color, líneas de barrido, viñeta, brillo,
+  contraste, saturación, temperatura, niebla, texturas afinadas y vértices
+  fijados a la rejilla. Preajustes PS1 y PS2. El 3D siempre se dibuja en un
+  búfer pequeño y se amplía con vecino más cercano; la capa 2D se puede
+  pixelar aparte. Los efectos se aplican al probar el juego.
+• Mundo por chunks: botón «Mundo». Divide la escena en chunks y carga solo los
+  cercanos según la cámara activa. Los nodos 2D se agrupan por X/Y; los
+  modelos 3D por X/Z. Cámaras, luces e interfaz no se descargan. Configura
+  tamaño, radio de carga, radio de conservación, máximo de chunks, cargas por
+  fotograma y milisegundos por fotograma, además del presupuesto de modelos
+  3D y la altura del búfer. Al entrar o salir de un chunk se ejecutan los
+  eventos «Al entrar en un chunk» y «Al salir de un chunk» del nodo.
+• Compatibilidad: los proyectos v14 se abren igual. Los campos nuevos solo se
+  guardan si se usan (n3, retro, chunks, modelMB, p3h).
 
 EDICIÓN, ZOOM Y ASSETS
 • + y − modifican solo la vista del editor; Centrar restaura el 100%.
@@ -179,3 +215,18 @@ SONIDO, ANIMACIÓN Y VIDEO
   por sí solo si el video está reproduciéndose.
 [vvol] Volumen del video: ajusta el volumen entre 0 (silencio) y 1.
 [setvideo] Cambiar video: selecciona otro archivo para el mismo nodo Video.
+
+NODO 3D, CÁMARA Y MUNDO (versión 15)
+[chunkIn] Al entrar en un chunk: se ejecuta en el nodo cuando su chunk pasa a
+  estar cargado. No recibe parámetros; usa variables si necesitas más datos.
+[chunkOut] Al salir de un chunk: se ejecuta al descargarse su chunk.
+[m3pos] 3D: mover a: fija X, Y y Z del nodo 3D elegido; deja un campo vacío
+  para conservar ese eje.
+[m3rot] 3D: rotar a: fija la rotación X, Y y Z en grados.
+[m3scale] 3D: escala: fija la escala por eje entre 0.01 y 100; 1 es normal.
+[m3cam] 3D: configurar cámara: cambia el campo de visión (10 a 140) y si esa
+  cámara queda activa. Solo una cámara 3D está activa a la vez.
+
+Los scripts de un nodo 3D fuera de los chunks cargados no se ejecutan y el
+nodo no se dibuja. Los modelos se analizan una vez y se guardan en una caché
+con presupuesto (4 a 128 MiB); al cambiar de escena o pausar la app se libera.

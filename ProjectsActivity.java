@@ -20,6 +20,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.zip.ZipEntry;
@@ -219,6 +220,68 @@ public class ProjectsActivity extends Activity {
         }).show();
     }
 
+
+    // Importa un proyecto desde un ZIP local. No usa red ni servicios externos.
+    void importZip(Uri u) throws Exception {
+        ArrayList<String> paths = new ArrayList<String>();
+        int count = 0;
+        try (ZipInputStream zin = new ZipInputStream(getContentResolver().openInputStream(u))) {
+            ZipEntry e;
+            while ((e = zin.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String n = OfflineImport.normalizeEntry(e.getName());
+                if (n == null) continue;
+                if (++count > OfflineImport.MAX_ENTRIES) throw new java.io.IOException("El ZIP tiene demasiados archivos");
+                paths.add(n);
+            }
+        }
+        String root = OfflineImport.commonRoot(paths);
+        boolean hasGame = false;
+        for (String p : paths) {
+            if (OfflineImport.stripRoot(p, root).equals("game.json")) hasGame = true;
+        }
+        if (!hasGame) {
+            Toast.makeText(this, "El zip no es un proyecto del motor", Toast.LENGTH_LONG).show();
+            return;
+        }
+        File dst = create("Proyecto importado");
+        long total = 0;
+        try (ZipInputStream zin = new ZipInputStream(getContentResolver().openInputStream(u))) {
+            ZipEntry e;
+            while ((e = zin.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String n = OfflineImport.normalizeEntry(e.getName());
+                if (n == null) continue;
+                n = OfflineImport.stripRoot(n, root);
+                if (!OfflineImport.isProjectEntry(n)) continue;
+                File out = new File(dst, n);
+                out.getParentFile().mkdirs();
+                long written = 0;
+                byte[] buf = new byte[16384];
+                try (OutputStream o = new FileOutputStream(out)) {
+                    int r;
+                    while ((r = zin.read(buf)) > 0) {
+                        written += r;
+                        total += r;
+                        if (written > OfflineImport.MAX_FILE || total > OfflineImport.MAX_TOTAL) {
+                            throw new java.io.IOException("El ZIP es demasiado grande");
+                        }
+                        o.write(buf, 0, r);
+                    }
+                }
+            }
+        }
+        try (InputStream in = new FileInputStream(new File(dst, "game.json"))) {
+            new org.json.JSONObject(new String(readAll(in), "UTF-8"));
+        } catch (Exception bad) {
+            deleteDir(dst);
+            throw new java.io.IOException("game.json no es válido");
+        }
+        if (!new File(dst, "name.txt").exists()) writeText(new File(dst, "name.txt"), "Proyecto importado");
+        refresh();
+        Toast.makeText(this, "Proyecto importado ✔", Toast.LENGTH_SHORT).show();
+    }
+
     void copyDir(File a, File b) throws Exception {
         b.mkdirs();
         File[] fs = a.listFiles();
@@ -274,36 +337,7 @@ public class ProjectsActivity extends Activity {
                 }
                 Toast.makeText(this, "Proyecto exportado ✔", Toast.LENGTH_SHORT).show();
             } else if (req == 2) {
-                File dst = create("Proyecto importado");
-                boolean ok = false;
-                try (ZipInputStream zin = new ZipInputStream(getContentResolver().openInputStream(u))) {
-                    ZipEntry e;
-                    while ((e = zin.getNextEntry()) != null) {
-                        String n = e.getName();
-                        if (e.isDirectory()) continue;
-                        File out = null;
-                        if (n.equals("game.json")) {
-                            out = new File(dst, "game.json");
-                            ok = true;
-                        } else if (n.equals("name.txt") || n.equals("icon.png")) {
-                            out = new File(dst, n);
-                        } else if (n.startsWith("assets/") && n.indexOf('/', 7) < 0
-                                && n.substring(7).matches("[A-Za-z0-9._-]+")) {
-                            out = new File(new File(dst, "assets"), n.substring(7));
-                        }
-                        if (out == null) continue;
-                        try (OutputStream o = new FileOutputStream(out)) {
-                            o.write(readAll(zin));
-                        }
-                    }
-                }
-                if (!ok) {
-                    deleteDir(dst);
-                    Toast.makeText(this, "El zip no es un proyecto del motor", Toast.LENGTH_LONG).show();
-                } else {
-                    refresh();
-                    Toast.makeText(this, "Proyecto importado ✔", Toast.LENGTH_SHORT).show();
-                }
+                importZip(u);
             }
         } catch (Exception e) {
             Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();

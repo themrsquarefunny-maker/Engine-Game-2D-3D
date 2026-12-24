@@ -137,7 +137,13 @@ public class EditorActivity extends Activity {
         {"mod", "Modulate (alpha 0.0 a 1.0)", "S", "node:Nodo:G", "val:Valor decimal:N",
                 "touch:Permitir tocar aunque la transparencia sea máxima (alpha 0):B"},
         {"vis", "Visibilidad", "S", "node:Nodo:G", "val:Visible:O:true|false"},
+        {"chunkIn", "Al entrar en un chunk (mundo)", "E"},
+        {"chunkOut", "Al salir de un chunk (mundo)", "E"},
         {"pos", "Mover a (vacío = no cambia)", "S", "node:Nodo:G", "x:X:V", "y:Y:V"},
+        {"m3pos", "3D: mover a (vacío = no cambia)", "S", "node:Nodo 3D:G:3D", "x:X:V", "y:Y:V", "z:Z:V"},
+        {"m3rot", "3D: rotar a (grados)", "S", "node:Nodo 3D:G:3D", "x:Rotación X:V", "y:Rotación Y:V", "z:Rotación Z:V"},
+        {"m3scale", "3D: escala (1 = normal)", "S", "node:Nodo 3D:G:3D", "x:Escala X:V", "y:Escala Y:V", "z:Escala Z:V"},
+        {"m3cam", "3D: configurar cámara", "S", "node:Cámara 3D:G:3D", "fov:Vista (10 a 140):V", "act:Activar esta cámara:B"},
         {"clone", "Clonar nodo", "S", "node:Nodo a clonar:G", "name:Nombre de la copia (opcional):T",
             "x:X (vacío = igual al original):V", "y:Y (vacío = igual al original):V"},
         {"visualClone", "Clonar visualización de nodo", "S", "node:Nodo visual:G:Image|Button|ImageButton|Label|Color|AnimatedSprite",
@@ -181,7 +187,7 @@ public class EditorActivity extends Activity {
     final ArrayList<HistoryState> redoHistory = new ArrayList<HistoryState>();
     static final int MAX_HISTORY = 24;
     static final int MAX_HISTORY_CHARS = 4 * 1024 * 1024;
-    static final int IMPORT_FONT = 4, IMPORT_ORDERS = 5;
+    static final int IMPORT_FONT = 4, IMPORT_ORDERS = 5, IMPORT_MODEL = 6;
 
     static final class HistoryState {
         final String json;
@@ -192,6 +198,7 @@ public class EditorActivity extends Activity {
     }
     boolean importingOrders;
     int fontNodeId = -1;
+    int modelNodeId = -1;
     LinearLayout list, props;
     TextView sceneLabel, tIconInfo;
     File exported;
@@ -449,7 +456,10 @@ public class EditorActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (b != null) fontNodeId = b.getInt("fontNodeId", -1);
+        if (b != null) {
+            fontNodeId = b.getInt("fontNodeId", -1);
+            modelNodeId = b.getInt("modelNodeId", -1);
+        }
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF121212));
         pid = getIntent().getStringExtra("pid");
         if (pid == null) pid = "p_v1";
@@ -543,6 +553,8 @@ public class EditorActivity extends Activity {
                     d.dismiss();
                 }).setNegativeButton("Cancelar", null).show()));
         bar.addView(btn("Ajustes", x -> settings()));
+        bar.addView(btn("Efectos retro", x -> retroDialog()));
+        bar.addView(btn("Mundo", x -> chunksDialog()));
         bar.addView(btn("Assets", x -> assetsDialog()));
         bar.addView(btn("▶ Probar", x -> test(null)));
         bar.addView(btn("Exportar APK", x -> exportDialog()));
@@ -567,6 +579,7 @@ public class EditorActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("fontNodeId", fontNodeId);
+        state.putInt("modelNodeId", modelNodeId);
     }
 
     @Override
@@ -665,8 +678,10 @@ public class EditorActivity extends Activity {
     }
 
     void addNode() {
+        String[] labels = new String[Game.TYPES.length];
+        for (int i = 0; i < labels.length; i++) labels[i] = Game.TYPES[i].equals("3D") ? "3D (Beta)" : Game.TYPES[i];
         new AlertDialog.Builder(this).setTitle("Agregar nodo")
-                .setItems(Game.TYPES, (d, i) -> {
+                .setItems(labels, (d, i) -> {
                     HistoryState before = captureHistory();
                     Game.Node n = g.add(Game.TYPES[i]);
                     sel = null;
@@ -691,7 +706,7 @@ public class EditorActivity extends Activity {
             TextView t = new TextView(this);
             StringBuilder ind = new StringBuilder();
             for (int i = 0; i < depth; i++) ind.append("      ");
-            t.setText(ind.toString() + (depth > 0 ? "└ " : "") + n.name + "  (" + n.type + ")");
+            t.setText(ind.toString() + (depth > 0 ? "└ " : "") + n.name + "  (" + (n.type.equals("3D") ? "3D Beta" : n.type) + ")");
             t.setTextSize(15);
             t.setPadding(dp(8), dp(10), dp(8), dp(10));
             if (n == sel) t.setBackgroundColor(0x3300AAFF);
@@ -710,7 +725,7 @@ public class EditorActivity extends Activity {
             props.addView(label("Toca un nodo de la lista o de la escena para editarlo."));
             return;
         }
-        props.addView(title(n.name + "   [" + n.type + "]"));
+        props.addView(title(n.name + "   [" + (n.type.equals("3D") ? "3D Beta" : n.type) + "]"));
 
         field(props, "Nombre del nodo", n.name, TXT, s -> {
             String t = s.trim();
@@ -753,7 +768,7 @@ public class EditorActivity extends Activity {
         props.addView(sp);
         check(props, "Seguir al padre (posición, visibilidad y modulate)", n.inherit, s -> n.inherit = s.equals("true"));
         check(props, "Visible", n.visible, s -> n.visible = s.equals("true"));
-        if (!n.type.equals("Camera2D") && !n.type.equals("Sound")) {
+        if (!n.type.equals("Camera2D") && !n.type.equals("Sound") && !n.type.equals("3D")) {
             check(props, "Fijo a la pantalla (interfaz, ignora la cámara)", n.fixed, s -> n.fixed = s.equals("true"));
         }
 
@@ -830,7 +845,7 @@ public class EditorActivity extends Activity {
             }
         }
 
-        if (!n.type.equals("Sound") && !n.type.equals("Camera2D") && !n.type.equals("Anchor")) {
+        if (!n.type.equals("Sound") && !n.type.equals("Camera2D") && !n.type.equals("Anchor") && !n.type.equals("3D")) {
             historyField(props, "Rotación (grados, positivo = horario)", trimf(n.rot), NUM, s -> n.rot = pf(s, n.rot));
             nodePicker("Ancla de rotación (nodo Anchor; vacío = centro del nodo)", "Anchor", n.anchor, s -> n.anchor = s);
         }
@@ -964,7 +979,111 @@ public class EditorActivity extends Activity {
                     + "(en Ajustes) o con el bloque Usar viewport o cámara."));
         }
 
-        if (n.type.equals("Color")) {
+        if (n.type.equals("3D")) {
+            props.addView(title("Nodo 3D (Beta)"));
+            props.addView(label("Se dibuja en una capa 3D detrás de los nodos 2D. El marco de la caja "
+                    + "solo sirve para seleccionarlo en el editor: usa la posición 3D para moverlo en el mundo."));
+            final String[] modes = {"Modelo 3D", "Cámara 3D", "Luz 3D"};
+            Spinner sm = spinner(modes);
+            sm.setSelection(Math.max(0, Math.min(2, n.mode3)), false);
+            sm.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                    if (n.mode3 != pos) {
+                        n.mode3 = pos;
+                        rebuildProps();
+                        pv.invalidate();
+                    }
+                }
+
+                public void onNothingSelected(AdapterView<?> a) {
+                }
+            });
+            props.addView(label("Función del nodo"));
+            props.addView(sm);
+            props.addView(label("Transformación 3D (X derecha, Y abajo, Z hacia el fondo)"));
+            field(props, "Posición X", trimf(n.px), NUM, s -> n.px = pf(s, n.px));
+            field(props, "Posición Y", trimf(n.py), NUM, s -> n.py = pf(s, n.py));
+            field(props, "Posición Z", trimf(n.pz), NUM, s -> n.pz = pf(s, n.pz));
+            field(props, "Rotación X (grados)", trimf(n.rx3), NUM, s -> n.rx3 = pf(s, n.rx3));
+            field(props, "Rotación Y (grados)", trimf(n.ry3), NUM, s -> n.ry3 = pf(s, n.ry3));
+            field(props, "Rotación Z (grados)", trimf(n.rz3), NUM, s -> n.rz3 = pf(s, n.rz3));
+            field(props, "Escala X (1 = normal)", fmt1(n.sx3), NUM,
+                    s -> n.sx3 = Math.max(0.01f, Math.min(100f, pf(s, n.sx3))));
+            field(props, "Escala Y (1 = normal)", fmt1(n.sy3), NUM,
+                    s -> n.sy3 = Math.max(0.01f, Math.min(100f, pf(s, n.sy3))));
+            field(props, "Escala Z (1 = normal)", fmt1(n.sz3), NUM,
+                    s -> n.sz3 = Math.max(0.01f, Math.min(100f, pf(s, n.sz3))));
+            if (n.mode3 == 0) {
+                field(props, "Tamaño del modelo en el mundo (lado mayor)", trimf(n.size3), NUM,
+                        s -> n.size3 = Math.max(1f, pf(s, n.size3)));
+                check(props, "Ajustar el modelo al tamaño indicado", n.fit3, s -> n.fit3 = s.equals("true"));
+                props.addView(label("Modelo: " + (n.res.isEmpty() ? "(ninguno)" : n.res)));
+                props.addView(btn("Elegir modelo (.obj o .glb)", x -> chooseModel(s -> {
+                    n.res = s;
+                    rebuildProps();
+                    pv.invalidate();
+                })));
+                props.addView(btn("Importar modelo del dispositivo…", x -> startModelImport(n.id)));
+                props.addView(label("Textura: " + (n.tex3.isEmpty() ? "(usa el color del material)" : n.tex3)));
+                props.addView(btn("Elegir textura", x -> chooseAsset(true, s -> {
+                    n.tex3 = s;
+                    rebuildProps();
+                    pv.invalidate();
+                })));
+                props.addView(btn("Quitar textura", x -> {
+                    n.tex3 = "";
+                    rebuildProps();
+                    pv.invalidate();
+                }));
+                props.addView(btn("Color del material", x -> colorDialog(n.mat3, s -> {
+                    n.mat3 = 0xFF000000 | Integer.parseInt(s, 16);
+                    rebuildProps();
+                    pv.invalidate();
+                })));
+                field(props, "Giro automático (grados por segundo)", fmt1(n.spin3), NUM, s -> n.spin3 = pf(s, n.spin3));
+                props.addView(label("Los modelos se cargan desde los assets del proyecto. Si el modelo tiene "
+                        + "su propia textura, se usa la textura elegida aquí o el color del material."));
+            } else if (n.mode3 == 1) {
+                field(props, "Campo de visión (10 a 140 grados)", trimf(n.fov3), NUM,
+                        s -> n.fov3 = Math.max(10f, Math.min(140f, pf(s, n.fov3))));
+                field(props, "Plano cercano", fmt1(n.near3), NUM, s -> n.near3 = Math.max(0.1f, pf(s, n.near3)));
+                field(props, "Plano lejano", trimf(n.far3), NUM, s -> n.far3 = Math.max(100f, pf(s, n.far3)));
+                check(props, "Usar esta cámara al iniciar la escena", n.active3, s -> n.active3 = s.equals("true"));
+                props.addView(label("Solo se usa una cámara 3D a la vez. Si ninguna está activa, se usa la cámara por defecto "
+                        + "centrada en la pantalla. El bloque 3D: configurar cámara cambia la vista en ejecución."));
+            } else {
+                final String[] kinds = {"Direccional (sol)", "Puntual (bombilla)"};
+                Spinner lt = spinner(kinds);
+                lt.setSelection(n.lightType3 == 1 ? 1 : 0, false);
+                lt.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                    public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                        n.lightType3 = pos == 1 ? 1 : 0;
+                    }
+
+                    public void onNothingSelected(AdapterView<?> a) {
+                    }
+                });
+                props.addView(label("Tipo de luz"));
+                props.addView(lt);
+                field(props, "Dirección X", fmt1(n.ldx3), NUM, s -> n.ldx3 = pf(s, n.ldx3));
+                field(props, "Dirección Y", fmt1(n.ldy3), NUM, s -> n.ldy3 = pf(s, n.ldy3));
+                field(props, "Dirección Z", fmt1(n.ldz3), NUM, s -> n.ldz3 = pf(s, n.ldz3));
+                props.addView(btn("Color de la luz", x -> colorDialog(n.lightColor3, s -> {
+                    n.lightColor3 = 0xFF000000 | Integer.parseInt(s, 16);
+                    rebuildProps();
+                    pv.invalidate();
+                })));
+                field(props, "Intensidad (0 a 4)", fmt1(n.lightPower3), NUM,
+                        s -> n.lightPower3 = Math.max(0f, Math.min(4f, pf(s, n.lightPower3))));
+                field(props, "Alcance de la luz puntual", trimf(n.lightRange3), NUM,
+                        s -> n.lightRange3 = Math.max(1f, pf(s, n.lightRange3)));
+                props.addView(label("Se usan como máximo 8 luces. Sin luces se aplica una luz direccional suave. "
+                        + "La posición de la luz puntual es la posición 3D de este nodo."));
+            }
+            if (!n.chunkActive) props.addView(label("Este nodo está fuera de los chunks cargados: no se dibuja ni ejecuta scripts hasta acercarte."));
+            if (!g.modelError3.isEmpty()) props.addView(label("Aviso 3D: " + g.modelError3));
+            props.addView(label("Configura los chunks del mundo y los efectos retro con los botones «Mundo» y «Efectos retro»."));
+        } else if (n.type.equals("Color")) {
             nodeColor(n, "Color del recuadro");
             props.addView(label("Se ve completo con modulate 1.0; menos modulate lo vuelve transparente."));
         } else if (n.type.equals("Anchor")) {
@@ -1228,6 +1347,220 @@ public class EditorActivity extends Activity {
                 .setNegativeButton("Cancelar", null).show();
     }
 
+
+    // ================= Modelos 3D (Beta) =================
+    void chooseModel(final Pick cb) {
+        ArrayList<String> names = new ArrayList<String>();
+        File[] fs = adir.listFiles();
+        if (fs != null) for (File f : fs) if (f.isFile() && OfflineImport.isModel(f.getName())) names.add(f.getName());
+        Collections.sort(names);
+        if (names.isEmpty()) {
+            toast("No hay modelos .obj o .glb. Usa «Importar modelo del dispositivo».");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Elegir modelo 3D (Beta)")
+                .setItems(names.toArray(new String[0]), (d, i) -> cb.got(names.get(i)))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    void startModelImport(int nodeId) {
+        modelNodeId = nodeId;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick, IMPORT_MODEL);
+    }
+
+    void importModel(Uri u, int nodeId) throws IOException {
+        String name = nameOf(u);
+        if (!OfflineImport.isModel(name)) throw new IOException("Elige un archivo .obj o .glb");
+        File f = importAsset(u, name);
+        if (f.length() == 0) {
+            f.delete();
+            throw new IOException("El archivo está vacío");
+        }
+        if (f.length() > ObjParser.MAX_BYTES) {
+            f.delete();
+            throw new IOException("El modelo supera 32 MiB");
+        }
+        if (f.getName().toLowerCase(Locale.ROOT).endsWith(".glb")) {
+            try (InputStream i = new FileInputStream(f)) {
+                byte[] head = new byte[4];
+                int got = i.read(head);
+                if (got < 4 || head[0] != 'g' || head[1] != 'l' || head[2] != 'T' || head[3] != 'F') {
+                    f.delete();
+                    throw new IOException("El archivo no es un GLB válido");
+                }
+            }
+        }
+        boolean assigned = false;
+        for (Game.Node node : g.allNodes()) {
+            if (node.id == nodeId && node.type.equals("3D") && node.mode3 == 0) {
+                node.res = f.getName();
+                assigned = true;
+                break;
+            }
+        }
+        g.flush();
+        save();
+        if (assigned) {
+            toast("Modelo importado");
+            rebuildProps();
+            pv.invalidate();
+        } else {
+            toast("Modelo guardado en Assets");
+        }
+    }
+
+    // ================= Efectos retro =================
+    void retroDialog() {
+        final RetroSettings before = new RetroSettings();
+        before.setFrom(g.retro);
+        LinearLayout v = vbox();
+        v.setPadding(dp(20), dp(6), dp(20), dp(6));
+        v.addView(label("Los efectos se aplican al probar el juego. El 3D siempre se dibuja en un búfer pequeño "
+                + "y luego se escala; la pixelación 2D reduce toda la escena."));
+        LinearLayout presets = new LinearLayout(this);
+        presets.addView(btn("PS1", x -> {
+            g.retro.ps1Preset();
+            g.retro.enabled = true;
+            g.retro.sanitize();
+            save();
+            pv.invalidate();
+            dlg[0].dismiss();
+            retroDialog();
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        presets.addView(btn("PS2", x -> {
+            g.retro.ps2Preset();
+            g.retro.enabled = true;
+            g.retro.sanitize();
+            save();
+            pv.invalidate();
+            dlg[0].dismiss();
+            retroDialog();
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        presets.addView(btn("Quitar", x -> {
+            g.retro.setFrom(new RetroSettings());
+            g.retro.enabled = false;
+            save();
+            pv.invalidate();
+            dlg[0].dismiss();
+            retroDialog();
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        v.addView(presets);
+        check(v, "Activar efectos retro", g.retro.enabled, s -> g.retro.enabled = s.equals("true"));
+        check(v, "Aplicar pixelación a la capa 2D", g.retro.apply2D, s -> g.retro.apply2D = s.equals("true"));
+        field(v, "Tamaño de píxel 2D (1 a 16)", String.valueOf(g.retro.pixelSize), NUM,
+                s -> g.retro.pixelSize = Math.max(1, Math.min(16, (int) pf(s, g.retro.pixelSize))));
+        check(v, "Reducir la resolución interna del 3D", g.retro.lowRes3D, s -> g.retro.lowRes3D = s.equals("true"));
+        field(v, "Altura interna del 3D (120 a 1080)", String.valueOf(g.retro.height3D), NUM,
+                s -> g.retro.height3D = Math.max(120, Math.min(1080, (int) pf(s, g.retro.height3D))));
+        field(v, "Bits de color por canal (3 a 8)", String.valueOf(g.retro.colorBits), NUM,
+                s -> g.retro.colorBits = Math.max(3, Math.min(8, (int) pf(s, g.retro.colorBits))));
+        check(v, "Dithering (tramado)", g.retro.dither, s -> g.retro.dither = s.equals("true"));
+        field(v, "Fuerza del dithering (0 a 100)", String.valueOf(g.retro.ditherStrength), NUM,
+                s -> g.retro.ditherStrength = Math.max(0, Math.min(100, (int) pf(s, g.retro.ditherStrength))));
+        check(v, "Dithering Bayer 8×8 (estilo PS2)", g.retro.bayer8, s -> g.retro.bayer8 = s.equals("true"));
+        check(v, "Líneas de barrido", g.retro.scanlines, s -> g.retro.scanlines = s.equals("true"));
+        field(v, "Fuerza de las líneas (0 a 100)", String.valueOf(g.retro.scanStrength), NUM,
+                s -> g.retro.scanStrength = Math.max(0, Math.min(100, (int) pf(s, g.retro.scanStrength))));
+        check(v, "Viñeta", g.retro.vignette, s -> g.retro.vignette = s.equals("true"));
+        field(v, "Fuerza de la viñeta (0 a 100)", String.valueOf(g.retro.vignetteStrength), NUM,
+                s -> g.retro.vignetteStrength = Math.max(0, Math.min(100, (int) pf(s, g.retro.vignetteStrength))));
+        field(v, "Brillo (-1 a 1)", fmt1(g.retro.brightness), NUM,
+                s -> g.retro.brightness = Math.max(-1f, Math.min(1f, pf(s, g.retro.brightness))));
+        field(v, "Contraste (0 a 3)", fmt1(g.retro.contrast), NUM,
+                s -> g.retro.contrast = Math.max(0f, Math.min(3f, pf(s, g.retro.contrast))));
+        field(v, "Saturación (0 a 3)", fmt1(g.retro.saturation), NUM,
+                s -> g.retro.saturation = Math.max(0f, Math.min(3f, pf(s, g.retro.saturation))));
+        field(v, "Temperatura (-1 frío a 1 cálido)", fmt1(g.retro.temperature), NUM,
+                s -> g.retro.temperature = Math.max(-1f, Math.min(1f, pf(s, g.retro.temperature))));
+        check(v, "Texturas afinadas (sin corrección de perspectiva, PS1)", g.retro.affine,
+                s -> g.retro.affine = s.equals("true"));
+        check(v, "Vértices fijos a la rejilla de píxeles", g.retro.snapVertices,
+                s -> g.retro.snapVertices = s.equals("true"));
+        field(v, "Rejilla de vértices (1 a 16)", String.valueOf(g.retro.snapPixels), NUM,
+                s -> g.retro.snapPixels = Math.max(1, Math.min(16, (int) pf(s, g.retro.snapPixels))));
+        check(v, "Niebla", g.retro.fog, s -> g.retro.fog = s.equals("true"));
+        field(v, "Color de la niebla (RRGGBB)", String.format(Locale.US, "%06X", g.retro.fogColor & 0xFFFFFF), TXT, s -> {
+            try {
+                g.retro.fogColor = 0xFF000000 | Integer.parseInt(s.trim(), 16);
+            } catch (Exception ignored) {
+            }
+        });
+        field(v, "Inicio de la niebla", String.valueOf(g.retro.fogStart), NUM,
+                s -> g.retro.fogStart = Math.max(0, (int) pf(s, g.retro.fogStart)));
+        field(v, "Fin de la niebla", String.valueOf(g.retro.fogEnd), NUM,
+                s -> g.retro.fogEnd = Math.max(1, (int) pf(s, g.retro.fogEnd)));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(v);
+        dlg[0] = new AlertDialog.Builder(this).setTitle("Efectos retro")
+                .setView(sc)
+                .setPositiveButton("Aplicar", (d, w) -> {
+                    g.retro.sanitize();
+                    save();
+                    pv.invalidate();
+                    toast("Efectos retro guardados");
+                })
+                .setNegativeButton("Cancelar", (d, w) -> {
+                    g.retro.setFrom(before);
+                    pv.invalidate();
+                }).create();
+        dlg[0].show();
+    }
+
+    final AlertDialog[] dlg = new AlertDialog[1];
+
+    // ================= Mundo por chunks =================
+    void chunksDialog() {
+        final boolean beforeOn = g.chunksEnabled;
+        final int beforeMB = g.modelBudgetMB, beforeH = g.render3DHeight;
+        final ChunkManager.Config before = g.chunks.config().copy();
+        final ChunkManager.Config c = g.chunks.config().copy();
+        LinearLayout v = vbox();
+        v.setPadding(dp(20), dp(6), dp(20), dp(6));
+        v.addView(label("El mundo se divide en chunks y solo se cargan los cercanos. Sirve para proyectos grandes "
+                + "sin cargar todos los recursos a la vez."));
+        check(v, "Activar mundo por chunks", g.chunksEnabled, s -> g.chunksEnabled = s.equals("true"));
+        field(v, "Tamaño del chunk (32 a 65536)", trimf(c.chunkSize), NUM,
+                s -> c.chunkSize = Math.max(32f, Math.min(65536f, pf(s, c.chunkSize))));
+        field(v, "Radio de carga (0 a 16 chunks)", String.valueOf(c.loadRadius), NUM,
+                s -> c.loadRadius = Math.max(0, Math.min(16, (int) pf(s, c.loadRadius))));
+        field(v, "Radio de conservación (0 a 24)", String.valueOf(c.keepRadius), NUM,
+                s -> c.keepRadius = Math.max(0, Math.min(24, (int) pf(s, c.keepRadius))));
+        field(v, "Máximo de chunks cargados (1 a 512)", String.valueOf(c.maxChunks), NUM,
+                s -> c.maxChunks = Math.max(1, Math.min(512, (int) pf(s, c.maxChunks))));
+        field(v, "Cargas por fotograma (1 a 8)", String.valueOf(c.loadsPerFrame), NUM,
+                s -> c.loadsPerFrame = Math.max(1, Math.min(8, (int) pf(s, c.loadsPerFrame))));
+        field(v, "Tiempo máximo por fotograma (ms)", trimf(c.millisPerFrame), NUM,
+                s -> c.millisPerFrame = Math.max(0f, Math.min(20f, pf(s, c.millisPerFrame))));
+        field(v, "Presupuesto de modelos 3D (4 a 128 MiB)", String.valueOf(g.modelBudgetMB), NUM,
+                s -> g.modelBudgetMB = Math.max(4, Math.min(128, (int) pf(s, g.modelBudgetMB))));
+        field(v, "Altura del búfer 3D (0 = automática; 120 a 1080)", String.valueOf(g.render3DHeight), NUM,
+                s -> g.render3DHeight = Math.max(0, Math.min(1080, (int) pf(s, g.render3DHeight))));
+        v.addView(label("Los nodos 2D se agrupan por X e Y; los modelos 3D por X y Z. Las cámaras, las luces y la "
+                + "interfaz no se descargan. Al entrar o salir de un chunk se ejecutan los eventos "
+                + "«Al entrar en un chunk» y «Al salir de un chunk» del nodo."));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(v);
+        new AlertDialog.Builder(this).setTitle("Mundo por chunks")
+                .setView(sc)
+                .setPositiveButton("Aplicar", (d, w) -> {
+                    c.sanitize();
+                    g.chunks.configure(c);
+                    g.models.setBudget(g.modelBudgetMB * 1024L * 1024L);
+                    save();
+                    pv.invalidate();
+                    toast("Mundo actualizado: " + g.chunks.loadedCount() + " chunk(s)");
+                })
+                .setNegativeButton("Cancelar", (d, w) -> {
+                    g.chunksEnabled = beforeOn;
+                    g.modelBudgetMB = beforeMB;
+                    g.render3DHeight = beforeH;
+                    g.chunks.configure(before);
+                }).show();
+    }
+
     static boolean isFont(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".ttf") || lower.endsWith(".otf");
@@ -1370,6 +1703,10 @@ public class EditorActivity extends Activity {
             f.delete();
             throw e;
         }
+        if (f.length() > OfflineImport.MAX_FILE) {
+            f.delete();
+            throw new IOException("El archivo supera 64 MiB");
+        }
         return f;
     }
 
@@ -1401,11 +1738,15 @@ public class EditorActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent d) {
         super.onActivityResult(req, res, d);
         int requestedNode = fontNodeId;
+        int requestedModel = modelNodeId;
         if (req == IMPORT_FONT) fontNodeId = -1;
+        if (req == IMPORT_MODEL) modelNodeId = -1;
         if (res != RESULT_OK || d == null) return;
         try {
             if (req == IMPORT_ORDERS && d.getData() != null) {
                 importOrders(d.getData());
+            } else if (req == IMPORT_MODEL && d.getData() != null) {
+                importModel(d.getData(), requestedModel);
             } else if (req == IMPORT_FONT && d.getData() != null) {
                 String name = nameOf(d.getData());
                 if (!isFont(name)) throw new IOException("Elige un archivo .ttf o .otf");
