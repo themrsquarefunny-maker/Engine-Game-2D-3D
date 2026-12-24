@@ -1,7 +1,7 @@
-name: Motor APK — última versión v14
+name: Motor APK — última versión v15
 on:
   push:
-    tags: ['v14']
+    tags: ['v15']
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -15,6 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Pruebas de los módulos (sin Android)
+        run: |
+          set -e
+          sh tests/run-tests.sh
+
       - name: Compilar plantilla y editor
         run: |
           set -e
@@ -34,7 +39,8 @@ jobs:
 
           # 1) Plantilla del juego (incluye VideoLayer)
           $BT/aapt2 link -o tpl.apk -I $PL --manifest PlayerManifest.xml --min-sdk-version 24 --target-sdk-version 28 res.zip
-          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL -d tobj Game.java GameView.java PlayActivity.java VideoLayer.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL -d tobj Game.java GameView.java PlayActivity.java VideoLayer.java \
+            OfflineImport.java Mat4.java MiniJson.java Mesh3D.java ObjParser.java GlbParser.java Camera3D.java Light3D.java Rasterizer3D.java RetroFx.java RetroSettings.java ChunkManager.java ModelCache.java
           $BT/d8 --release --min-api 24 --lib $PL --output tout $(find tobj -name '*.class')
           zip -j tpl.apk tout/classes.dex
           cp tpl.apk pack/assets/template.apk
@@ -42,26 +48,27 @@ jobs:
           # 2) Editor
           unzip -q $BT/lib/apksigner.jar 'com/android/apksig/*' -d apksig
           $BT/aapt2 link -o base.apk -I $PL --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 33
-          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL:apksig -d eobj Game.java GameView.java PlayActivity.java VideoLayer.java EditorActivity.java ProjectsActivity.java Exporter.java Sign.java AssetOrdersImport.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL:apksig -d eobj Game.java GameView.java PlayActivity.java VideoLayer.java EditorActivity.java ProjectsActivity.java Exporter.java Sign.java AssetOrdersImport.java \
+            OfflineImport.java Mat4.java MiniJson.java Mesh3D.java ObjParser.java GlbParser.java Camera3D.java Light3D.java Rasterizer3D.java RetroFx.java RetroSettings.java ChunkManager.java ModelCache.java
           $BT/d8 --release --min-api 26 --lib $PL --output eout $(find eobj apksig -name '*.class')
           zip -j base.apk eout/classes.dex
           (cd pack && zip -r ../base.apk assets)
           $BT/zipalign -f 4 base.apk aligned.apk
           keytool -genkeypair -keystore k.jks -alias a -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Motor"
-          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out motor-v14.apk aligned.apk
-          $BT/apksigner verify motor-v14.apk
-          zip -j motor-v14.zip motor-v14.apk herramientas/trim-assets.html DOCUMENTACION.txt
-          unzip -tq motor-v14.zip
+          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out motor-v15.apk aligned.apk
+          $BT/apksigner verify motor-v15.apk
+          zip -j motor-v15.zip motor-v15.apk herramientas/trim-assets.html DOCUMENTACION.txt
+          unzip -tq motor-v15.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: motor-v14
-          path: motor-v14.zip
-      - name: Publicar release (solo con tag v14)
-        if: github.ref == 'refs/tags/v14'
+          name: motor-v15
+          path: motor-v15.zip
+      - name: Publicar release (solo con tag v15)
+        if: github.ref == 'refs/tags/v15'
         uses: softprops/action-gh-release@v2
         with:
-          name: Motor v14 — Última versión
+          name: Motor v15 — Última versión
           make_latest: true
-          body_path: RELEASE-v14.md
+          body_path: RELEASE-v15.md
           fail_on_unmatched_files: true
-          files: motor-v14.zip
+          files: motor-v15.zip

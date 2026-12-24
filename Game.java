@@ -55,7 +55,7 @@ public class Game {
         void sync(Game g);
     }
 
-    public static final String[] TYPES = {"Image", "Button", "ImageButton", "Label", "Color", "Sound", "AnimatedSprite", "Video", "Camera2D", "Group", "Anchor", "Grab", "Collision", "Limiter"};
+    public static final String[] TYPES = {"Image", "Button", "ImageButton", "Label", "Color", "Sound", "AnimatedSprite", "Video", "Camera2D", "Group", "Anchor", "Grab", "Collision", "Limiter", "3D"};
 
     // ================= Valores de enum =================
     public static class EnumVal {
@@ -183,6 +183,35 @@ public class Game {
         MediaPlayer mp;
         String mpName;
 
+        // --- Nodo 3D (Beta) ---
+        /** 0 = modelo, 1 = cámara, 2 = luz. */
+        public int mode3 = 0;
+        /** Posición en el mundo 3D (X derecha, Y abajo, Z al fondo). */
+        public float px, py, pz;
+        /** Rotación en grados (X, Y, Z). */
+        public float rx3, ry3, rz3;
+        /** Escala por eje (multiplica el tamaño ajustado). */
+        public float sx3 = 1f, sy3 = 1f, sz3 = 1f;
+        /** Tamaño del modelo en unidades del mundo cuando fit3 está activo. */
+        public float size3 = 200f;
+        public boolean fit3 = true;
+        /** Textura del material (PNG/JPG del proyecto). */
+        public String tex3 = "";
+        /** Color del material ARGB. */
+        public int mat3 = 0xFFFFFFFF;
+        /** Cámara: campo de visión vertical, planos cercano y lejano. */
+        public float fov3 = 60f, near3 = 1f, far3 = 4000f;
+        public boolean active3 = true;
+        /** Luz: 0 = direccional, 1 = punto. */
+        public int lightType3 = 0;
+        public float ldx3 = 0.3f, ldy3 = -0.6f, ldz3 = -0.74f;
+        public int lightColor3 = 0xFFFFFFFF;
+        public float lightPower3 = 1f, lightRange3 = 1600f;
+        /** Giro automático en grados por segundo (0 = quieto). */
+        public float spin3 = 0f;
+        /** Estado de chunk en juego (true = visible/simulado). */
+        public boolean chunkActive = true;
+
         JSONObject toJson() throws Exception {
             JSONObject o = new JSONObject();
             o.put("id", id);
@@ -240,8 +269,70 @@ public class Game {
             JSONArray fr = new JSONArray();
             for (String s : frames) fr.put(s);
             o.put("fr", fr);
+            if (type.equals("3D")) o.put("n3", node3Json());
             o.put("script", Blk.arr(script));
             return o;
+        }
+
+        JSONObject node3Json() throws Exception {
+            JSONObject t = new JSONObject();
+            t.put("mode", mode3);
+            t.put("px", px);
+            t.put("py", py);
+            t.put("pz", pz);
+            t.put("rx", rx3);
+            t.put("ry", ry3);
+            t.put("rz", rz3);
+            t.put("sx", sx3);
+            t.put("sy", sy3);
+            t.put("sz", sz3);
+            t.put("size", size3);
+            t.put("fit", fit3);
+            t.put("tex", tex3);
+            t.put("mat", mat3);
+            t.put("fov", fov3);
+            t.put("near", near3);
+            t.put("far", far3);
+            t.put("act", active3);
+            t.put("lt", lightType3);
+            t.put("ldx", ldx3);
+            t.put("ldy", ldy3);
+            t.put("ldz", ldz3);
+            t.put("lc", lightColor3);
+            t.put("lp", lightPower3);
+            t.put("lr", lightRange3);
+            t.put("spin", spin3);
+            return t;
+        }
+
+        void readNode3(JSONObject t) {
+            if (t == null) return;
+            mode3 = t.optInt("mode", 0);
+            px = (float) t.optDouble("px", 0);
+            py = (float) t.optDouble("py", 0);
+            pz = (float) t.optDouble("pz", 0);
+            rx3 = (float) t.optDouble("rx", 0);
+            ry3 = (float) t.optDouble("ry", 0);
+            rz3 = (float) t.optDouble("rz", 0);
+            sx3 = (float) t.optDouble("sx", 1);
+            sy3 = (float) t.optDouble("sy", 1);
+            sz3 = (float) t.optDouble("sz", 1);
+            size3 = (float) t.optDouble("size", 200);
+            fit3 = t.optBoolean("fit", true);
+            tex3 = t.optString("tex", "");
+            mat3 = t.optInt("mat", 0xFFFFFFFF);
+            fov3 = (float) t.optDouble("fov", 60);
+            near3 = (float) t.optDouble("near", 1);
+            far3 = (float) t.optDouble("far", 4000);
+            active3 = t.optBoolean("act", true);
+            lightType3 = t.optInt("lt", 0);
+            ldx3 = (float) t.optDouble("ldx", 0.3);
+            ldy3 = (float) t.optDouble("ldy", -0.6);
+            ldz3 = (float) t.optDouble("ldz", -0.74);
+            lightColor3 = t.optInt("lc", 0xFFFFFFFF);
+            lightPower3 = (float) t.optDouble("lp", 1);
+            lightRange3 = (float) t.optDouble("lr", 1600);
+            spin3 = (float) t.optDouble("spin", 0);
         }
 
         static Node fromJson(JSONObject o) throws Exception {
@@ -302,6 +393,7 @@ public class Game {
             if (fr != null) for (int i = 0; i < fr.length(); i++) n.frames.add(fr.getString(i));
             n.script = Blk.list(o.optJSONArray("script"));
             if (n.type.equals("Save")) convertLegacySave(n, o.optJSONArray("sv"));
+            if (n.type.equals("3D") || o.has("n3")) n.readNode3(o.optJSONObject("n3"));
             return n;
         }
 
@@ -543,6 +635,31 @@ public class Game {
     ArrayList<Hold> holds = new ArrayList<Hold>();
     ArrayList<Task> tasks = new ArrayList<Task>();
     HashMap<String, Bitmap> cache = new HashMap<String, Bitmap>();
+    // --- Mundo 3D, chunks y efectos retro (Beta) ---
+    public final RetroSettings retro = new RetroSettings();
+    public final ChunkManager chunks = new ChunkManager();
+    public boolean chunksEnabled;
+    public int modelBudgetMB = 24;
+    public int render3DHeight = 0;
+    public ModelCache models;
+    public ModelCache.Source modelSource;
+    public String modelError3 = "";
+    public boolean chunkMode3D;
+    public final Rasterizer3D raster = new Rasterizer3D();
+    public final Camera3D cam3 = new Camera3D();
+    final ArrayList<Node> draw3Nodes = new ArrayList<Node>();
+    final int[] chunkTmp = new int[2];
+    final ArrayList<Node> lightNodes = new ArrayList<Node>();
+    final Light3D[] lightBuf = new Light3D[8];
+    Bitmap frame3;
+    final Mat4 modelMat3 = new Mat4();
+    final RectF rf3 = new RectF(), rf2d = new RectF();
+    final LinkedHashMap<String, Tex3> tex3Cache = new LinkedHashMap<String, Tex3>(16, 0.75f, true);
+    static final int MAX_TEX3 = 48;
+    Bitmap frame2d;
+    Canvas frame2dCanvas;
+    int[] frame2dPixels;
+    Matrix frame2dMatrix = new Matrix();
     final HashMap<String, AssetOrder> assetOrders = new HashMap<String, AssetOrder>();
     HashMap<String, Bitmap> thumbs = new HashMap<String, Bitmap>();
     HashMap<String, Mask> masks = new HashMap<String, Mask>();
@@ -565,6 +682,37 @@ public class Game {
         startId = sc.id;
         curScene = sc;
         nodes = sc.nodes;
+        models = new ModelCache(new ModelCache.Source() {
+            public byte[] read(String name) throws Exception {
+                InputStream i = src.open(name);
+                try {
+                    return readAll(i);
+                } finally {
+                    try {
+                        i.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        });
+        chunks.setLoader(new ChunkManager.Loader() {
+            public boolean load(int cx, int cy) {
+                return loadChunkAssets(cx, cy);
+            }
+
+            public void unload(int cx, int cy) {
+                unloadChunkAssets(cx, cy);
+            }
+        });
+    }
+
+    /** Lee un recurso completo (usado por la caché de modelos, sin depender del exportador). */
+    static byte[] readAll(InputStream i) throws IOException {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[16384];
+        int n;
+        while ((n = i.read(b)) != -1) o.write(b, 0, n);
+        return o.toByteArray();
     }
 
     public void applyOrientation(boolean land) {
@@ -629,6 +777,10 @@ public class Game {
         JSONArray pa = new JSONArray();
         for (String s : ps) pa.put(s);
         o.put("persist", pa);
+        o.put("retro", retro.encode());
+        o.put("chunks", encodeChunks());
+        o.put("modelMB", modelBudgetMB);
+        if (render3DHeight > 0) o.put("p3h", render3DHeight);
         return o.toString();
     }
 
@@ -731,6 +883,11 @@ public class Game {
         }
         JSONArray pa = o.optJSONArray("persist");
         if (pa != null) for (int i = 0; i < pa.length(); i++) g.persist.add(pa.getString(i));
+        g.retro.setFrom(RetroSettings.decode(o.optString("retro", "")));
+        g.decodeChunks(o.optString("chunks", ""));
+        g.modelBudgetMB = Math.max(4, Math.min(128, o.optInt("modelMB", 24)));
+        g.models.setBudget(g.modelBudgetMB * 1024L * 1024L);
+        g.render3DHeight = Math.max(0, Math.min(1080, o.optInt("p3h", 0)));
         if (!runtime) g.rebuild();
         return g;
     }
@@ -964,6 +1121,14 @@ public class Game {
         } else if (type.equals("Grab") || type.equals("Collision")) {
             n.w = 160;
             n.h = 160;
+        } else if (type.equals("3D")) {
+            n.w = 200;
+            n.h = 200;
+            n.px = vw / 2f;
+            n.py = vh / 2f;
+            n.pz = 0f;
+            n.size3 = 200f;
+            n.mat3 = 0xFFE0E0E0;
         }
         n.x = vw / 2f - n.w / 2f;
         n.y = vh / 2f - n.h / 2f;
@@ -1185,7 +1350,7 @@ public class Game {
             n.wx = inh ? pn.wx + n.x : n.x;
             n.wy = inh ? pn.wy + n.y : n.y;
             n.wa = inh ? pn.wa * n.alpha : n.alpha;
-            n.wvis = (!inh || pn.wvis) && n.visible && !n.norender;
+            n.wvis = (!inh || pn.wvis) && n.visible && !n.norender && n.chunkActive;
             Matrix pm = inh && pn.rotd ? pn.tm : null;
             if (n.rot == 0f && pm == null) {
                 n.rotd = false;
@@ -1283,6 +1448,7 @@ public class Game {
             if (!n.font.isEmpty()) s.add(n.font);
             if (!n.res.isEmpty()) s.add(n.res);
             if (!n.snd.isEmpty()) s.add(n.snd);
+            if (!n.tex3.isEmpty()) s.add(n.tex3);
             s.addAll(n.frames);
             collect(n.script, s);
         }
@@ -1395,8 +1561,14 @@ public class Game {
     void setEditPosition(Node n, boolean horizontal, float value) {
         if (!Float.isFinite(value)) return;
         editBounds(n, n.x, n.y, editRect);
-        if (horizontal) n.x += value - editRect.left;
-        else n.y += value - editRect.top;
+        float d = horizontal ? value - editRect.left : value - editRect.top;
+        if (horizontal) n.x += d;
+        else n.y += d;
+        // En un nodo 3D el marco del editor también mueve la posición del mundo.
+        if (n.type.equals("3D")) {
+            if (horizontal) n.px += d;
+            else n.py += d;
+        }
     }
 
     void setEditSize(Node n, boolean horizontal, float value) {
@@ -1621,6 +1793,13 @@ public class Game {
         }
         playDone.clear();
         videoDone.clear();
+        chunks.clear();
+        if (models != null) models.clear();
+        tex3Cache.clear();
+        frame3 = null;
+        frame2d = null;
+        frame2dCanvas = null;
+        frame2dPixels = null;
     }
 
     // ================= Variables =================
@@ -2197,6 +2376,10 @@ public class Game {
         return byName(n);
     }
 
+    static float clampScale3(float v) {
+        return Math.max(0.01f, Math.min(100f, v));
+    }
+
     static float clamp01(float v) {
         return v < 0f ? 0f : (v > 1f ? 1f : v);
     }
@@ -2437,6 +2620,36 @@ public class Game {
                 if (!b.s("x").trim().isEmpty()) t.x = (float) num(val(b.s("x"), self));
                 if (!b.s("y").trim().isEmpty()) t.y = (float) num(val(b.s("y"), self));
                 constrain(t);
+                break;
+            case "m3pos":
+                if (t != null && t.type.equals("3D")) {
+                    if (!b.s("x").trim().isEmpty()) t.px = (float) num(val(b.s("x"), self));
+                    if (!b.s("y").trim().isEmpty()) t.py = (float) num(val(b.s("y"), self));
+                    if (!b.s("z").trim().isEmpty()) t.pz = (float) num(val(b.s("z"), self));
+                }
+                break;
+            case "m3rot":
+                if (t != null && t.type.equals("3D")) {
+                    if (!b.s("x").trim().isEmpty()) t.rx3 = (float) num(val(b.s("x"), self));
+                    if (!b.s("y").trim().isEmpty()) t.ry3 = (float) num(val(b.s("y"), self));
+                    if (!b.s("z").trim().isEmpty()) t.rz3 = (float) num(val(b.s("z"), self));
+                }
+                break;
+            case "m3scale":
+                if (t != null && t.type.equals("3D")) {
+                    if (!b.s("x").trim().isEmpty()) t.sx3 = clampScale3((float) num(val(b.s("x"), self)));
+                    if (!b.s("y").trim().isEmpty()) t.sy3 = clampScale3((float) num(val(b.s("y"), self)));
+                    if (!b.s("z").trim().isEmpty()) t.sz3 = clampScale3((float) num(val(b.s("z"), self)));
+                }
+                break;
+            case "m3cam":
+                if (t != null && t.type.equals("3D")) {
+                    if (!b.s("fov").trim().isEmpty()) {
+                        float fv = (float) num(val(b.s("fov"), self));
+                        t.fov3 = Math.max(10f, Math.min(140f, fv));
+                    }
+                    if (b.f.containsKey("act")) t.active3 = b.b("act");
+                }
                 break;
             case "text":
                 t.text = String.valueOf(val(b.s("val"), self));
@@ -2948,6 +3161,11 @@ public class Game {
         layerOps.clear();
         tasks.clear();
         cache.clear();
+        chunks.clear();
+        if (models != null) models.clear();
+        tex3Cache.clear();
+        frame3 = null;
+        chunkMode3D = false;
         pendingScene = null;
         rebuild();
         nameMap = new HashMap<String, Node>();
@@ -2971,6 +3189,7 @@ public class Game {
         if (n.type.equals("Video")) hasVideo = true;
         n.playing = n.autoplay;
         n.backwards = false;
+        n.chunkActive = true;
         n.visualCopies = null;
         n.rot0 = n.rot;
         n.norender = false;
@@ -3014,6 +3233,8 @@ public class Game {
     public boolean active() {
         if (edit || hasPoll || hasCollisionEvents || hasVideo || !pendingClones.isEmpty()
                 || pendingScene != null || orientChanged || useCam) return true;
+        if (!nodes.isEmpty() && has3DNodes()) return true;
+        if (chunksEnabled && (chunks.pendingCount() > 0 || chunks.loadedCount() > 0)) return true;
         if (!tasks.isEmpty() || !tws.isEmpty() || !tweenAfter.isEmpty() || !playDone.isEmpty()
                 || !videoDone.isEmpty() || !holds.isEmpty() || !msgs.isEmpty() || !grabs.isEmpty()) return true;
         for (Node n : nodes) {
@@ -3023,6 +3244,14 @@ public class Game {
     }
 
     void animate(float dt) {
+        for (int k = 0; k < nodes.size(); k++) {
+            Node n3 = nodes.get(k);
+            if (n3.type.equals("3D") && n3.spin3 != 0f && n3.chunkActive) {
+                n3.ry3 += n3.spin3 * dt;
+                while (n3.ry3 >= 360f) n3.ry3 -= 360f;
+                while (n3.ry3 <= -360f) n3.ry3 += 360f;
+            }
+        }
         for (int k = 0; k < nodes.size(); k++) {
             Node n = nodes.get(k);
             if (!n.type.equals("AnimatedSprite") || n.frames.isEmpty() || n.norender) continue;
@@ -3083,6 +3312,7 @@ public class Game {
         if (edit) return;
         curDt = dt;
         clk += dt;
+        updateChunks(dt);
         if (pendingScene == null) activateClones();
         if (!layerOps.isEmpty()) {
             for (Object[] o : layerOps) layer((Node) o[0], (String) o[1]);
@@ -3120,6 +3350,7 @@ public class Game {
         if (hasPoll) {
             for (int a = 0; a < nodes.size(); a++) {
                 Node n = nodes.get(a);
+                if (!n.chunkActive) continue;
                 for (int i = 0; i < n.script.size(); i++) {
                     Blk b = n.script.get(i);
                     if (b.t.equals("frame")) {
@@ -3707,6 +3938,364 @@ public class Game {
         }
     }
 
+    // ================= Mundo por chunks =================
+    String encodeChunks() {
+        ChunkManager.Config c = chunks.config();
+        return "on=" + (chunksEnabled ? 1 : 0) + ";size=" + c.chunkSize + ";r=" + c.loadRadius
+                + ";k=" + c.keepRadius + ";max=" + c.maxChunks + ";pf=" + c.loadsPerFrame
+                + ";ms=" + c.millisPerFrame;
+    }
+
+    void decodeChunks(String raw) {
+        if (raw == null || raw.isEmpty()) return;
+        ChunkManager.Config c = chunks.config().copy();
+        String[] parts = raw.split(";");
+        for (int i = 0; i < parts.length; i++) {
+            int eq = parts[i].indexOf('=');
+            if (eq <= 0) continue;
+            String key = parts[i].substring(0, eq).trim();
+            String val = parts[i].substring(eq + 1).trim();
+            try {
+                if (key.equals("on")) chunksEnabled = val.equals("1");
+                else if (key.equals("size")) c.chunkSize = Float.parseFloat(val);
+                else if (key.equals("r")) c.loadRadius = Integer.parseInt(val);
+                else if (key.equals("k")) c.keepRadius = Integer.parseInt(val);
+                else if (key.equals("max")) c.maxChunks = Integer.parseInt(val);
+                else if (key.equals("pf")) c.loadsPerFrame = Integer.parseInt(val);
+                else if (key.equals("ms")) c.millisPerFrame = Float.parseFloat(val);
+            } catch (NumberFormatException e) {
+            }
+        }
+        chunks.configure(c);
+    }
+
+    /** La escena tiene al menos un nodo 3D. */
+    public boolean has3DNodes() {
+        for (int i = 0; i < nodes.size(); i++) if (nodes.get(i).type.equals("3D")) return true;
+        return false;
+    }
+
+    /** Cámara 3D activa (o la primera visible si ninguna está marcada como activa). */
+    Node camera3() {
+        Node first = null;
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            if (!n.type.equals("3D") || n.mode3 != 1 || !n.visible) continue;
+            if (n.active3) return n;
+            if (first == null) first = n;
+        }
+        return first;
+    }
+
+    /**
+     * Calcula el chunk de un nodo. En escenas con 3D se usa el plano X/Z de los
+     * modelos 3D; en escenas 2D se usa X/Y. Cámaras, luces e interfaz 2D no se
+     * dividen en chunks.
+     */
+    boolean chunkOf(Node n, int[] out) {
+        if (!chunkMode3D) {
+            if (n.type.equals("3D")) return false;
+            out[0] = chunks.chunkX(n.wx);
+            out[1] = chunks.chunkY(n.wy);
+            return true;
+        }
+        if (n.type.equals("3D") && n.mode3 == 0) {
+            out[0] = chunks.chunkX(n.px);
+            out[1] = chunks.chunkY(n.pz);
+            return true;
+        }
+        return false;
+    }
+
+    boolean chunkActiveFor(Node n, int[] out) {
+        if (!chunksEnabled) return true;
+        if (n.fixed) return true; // interfaz fija: siempre activa
+        if (n.type.equals("3D") && n.mode3 != 0) return true;
+        if (chunkMode3D && !n.type.equals("3D")) return true;
+        if (!chunkOf(n, out)) return true;
+        return chunks.isLoaded(out[0], out[1]);
+    }
+
+    /** Carga perezosa de recursos de un chunk (la llama ChunkManager). */
+    boolean loadChunkAssets(int cx, int cy) {
+        int[] c = new int[2];
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            if (!chunkOf(n, c) || c[0] != cx || c[1] != cy) continue;
+            if (n.type.equals("3D")) {
+                if (!n.res.isEmpty()) {
+                    try {
+                        models.get(n.res);
+                    } catch (RuntimeException e) {
+                        modelError3 = e.getMessage() == null ? "No pude cargar el modelo 3D" : e.getMessage();
+                    }
+                }
+                if (!n.tex3.isEmpty()) img(n.tex3);
+            } else {
+                String im = visualImage(n);
+                if (!im.isEmpty()) img(im);
+            }
+        }
+        return true;
+    }
+
+    /** Libera modelos y texturas de un chunk descargado. */
+    void unloadChunkAssets(int cx, int cy) {
+        int[] c = new int[2];
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            if (!chunkOf(n, c) || c[0] != cx || c[1] != cy) continue;
+            if (n.type.equals("3D")) {
+                if (!n.res.isEmpty() && models != null) models.remove(n.res);
+                if (!n.tex3.isEmpty()) {
+                    cache.remove(n.tex3);
+                    tex3Cache.remove(n.tex3);
+                }
+            }
+        }
+    }
+
+    void fireChunkEvent(Node n, String type) {
+        if (n == null || n == autoload) return;
+        for (int i = 0; i < n.script.size(); i++) {
+            Blk b = n.script.get(i);
+            if (b.t.equals(type)) spawn(b.body, n);
+        }
+    }
+
+    /** Actualiza qué chunks están cargados y avisa a los nodos que cambian. */
+    void updateChunks(float dt) {
+        if (!chunksEnabled) {
+            for (int i = 0; i < nodes.size(); i++) nodes.get(i).chunkActive = true;
+            chunkMode3D = false;
+            return;
+        }
+        chunkMode3D = has3DNodes();
+        // En mundos 2D el chunk se calcula con la posición final (padres incluidos).
+        if (!chunkMode3D) compute();
+        Node cam3Node = camera3();
+        float fx, fy;
+        if (chunkMode3D) {
+            if (cam3Node != null) {
+                fx = cam3Node.px;
+                fy = cam3Node.pz;
+            } else {
+                fx = vw / 2f;
+                fy = 0f;
+            }
+        } else if (useCam) {
+            fx = camX;
+            fy = camY;
+        } else {
+            fx = vw / 2f;
+            fy = vh / 2f;
+        }
+        chunks.setCenter(fx, fy);
+        chunks.update();
+        int[] c = chunkTmp;
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            boolean active = chunkActiveFor(n, c);
+            if (active != n.chunkActive) {
+                n.chunkActive = active;
+                fireChunkEvent(n, active ? "chunkIn" : "chunkOut");
+            }
+        }
+    }
+
+    // ================= Mundo 3D (Beta) =================
+    /** Textura del nodo 3D: archivo del proyecto o imagen incrustada en el GLB. */
+    Tex3 texture3(Node n, ModelCache.Model model) {
+        if (!n.tex3.isEmpty()) {
+            Tex3 t = tex3Cache.get(n.tex3);
+            if (t != null) return t;
+            Bitmap b = img(n.tex3);
+            if (b == null) return null;
+            return putTex3(n.tex3, makeTex3(b));
+        }
+        if (model.textureBytes != null && model.textureBytes.length > 0) {
+            String key = "#glb:" + n.res;
+            Tex3 t = tex3Cache.get(key);
+            if (t != null) return t;
+            Bitmap b = BitmapFactory.decodeByteArray(model.textureBytes, 0, model.textureBytes.length);
+            if (b == null) return null;
+            return putTex3(key, makeTex3(b));
+        }
+        return null;
+    }
+
+    /** Prepara una textura 3D; las imágenes grandes se reducen para ahorrar memoria. */
+    Tex3 makeTex3(Bitmap b) {
+        int max = Math.max(b.getWidth(), b.getHeight());
+        if (max <= 1024 || max <= 0) return new Tex3(b);
+        float k = 1024f / max;
+        int w = Math.max(1, Math.round(b.getWidth() * k));
+        int h = Math.max(1, Math.round(b.getHeight() * k));
+        Bitmap small = Bitmap.createScaledBitmap(b, w, h, true);
+        if (small == b) return new Tex3(b);
+        Tex3 t = new Tex3(small);
+        small.recycle();
+        return t;
+    }
+
+    Tex3 putTex3(String key, Tex3 t) {
+        tex3Cache.put(key, t);
+        Iterator<Map.Entry<String, Tex3>> it = tex3Cache.entrySet().iterator();
+        while (tex3Cache.size() > MAX_TEX3 && it.hasNext()) {
+            it.next();
+            it.remove();
+        }
+        return t;
+    }
+
+    /**
+     * Dibuja la capa 3D dentro del lienzo de la escena. Se coloca detrás de los
+     * nodos 2D y usa un búfer pequeño ampliado sin suavizado (estética retro y
+     * buen rendimiento en Android).
+     */
+    void draw3DLayer(Canvas c) {
+        draw3Nodes.clear();
+        lightNodes.clear();
+        Node camNode = null;
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            if (!n.type.equals("3D") || !n.chunkActive) continue;
+            if (!n.visible || n.wa <= 0.003f) continue;
+            if (n.mode3 == 1) {
+                if (camNode == null && n.active3) camNode = n;
+            } else if (n.mode3 == 2) {
+                if (lightNodes.size() < 8) lightNodes.add(n);
+            } else if (!n.res.isEmpty()) {
+                draw3Nodes.add(n);
+            }
+        }
+        if (draw3Nodes.isEmpty()) return;
+
+        int bh = render3DHeight > 0 ? Math.min(vh, render3DHeight) : Math.min(vh, edit ? 200 : 320);
+        if (retro.enabled && retro.lowRes3D) bh = Math.min(vh, Math.max(120, retro.height3D));
+        if (edit) bh = Math.min(bh, 220);
+        bh = Math.max(32, bh);
+        int bw = Math.max(32, Math.round(bh * (vw / (float) Math.max(1, vh))));
+        long total = (long) bw * bh;
+        if (total > 260000L) {
+            float k = (float) Math.sqrt(260000.0 / total);
+            bw = Math.max(32, Math.round(bw * k));
+            bh = Math.max(32, Math.round(bh * k));
+        }
+
+        float cx = vw / 2f, cy = vh / 2f, cz = -500f, fov = 60f;
+        float nr = 1f, fr = 4000f, crx = 0f, cry = 0f, crz = 0f;
+        if (camNode != null) {
+            cx = camNode.px;
+            cy = camNode.py;
+            cz = camNode.pz;
+            crx = camNode.rx3;
+            cry = camNode.ry3;
+            crz = camNode.rz3;
+            fov = camNode.fov3;
+            nr = camNode.near3;
+            fr = camNode.far3;
+        }
+        cam3.set(cx, cy, cz, crx, cry, crz, fov);
+        cam3.near = Math.max(0.05f, nr);
+        cam3.far = Math.max(cam3.near + 1f, fr);
+
+        int lc = 0;
+        for (int i = 0; i < lightNodes.size(); i++) {
+            Node n = lightNodes.get(i);
+            if (lightBuf[lc] == null) lightBuf[lc] = new Light3D();
+            Light3D L = lightBuf[lc];
+            L.type = n.lightType3 == 1 ? Light3D.POINT : Light3D.DIRECTIONAL;
+            L.x = n.px;
+            L.y = n.py;
+            L.z = n.pz;
+            L.setDirection(n.ldx3, n.ldy3, n.ldz3);
+            L.color = n.lightColor3;
+            L.intensity = Math.max(0f, n.lightPower3);
+            L.range = Math.max(1f, n.lightRange3);
+            lc++;
+        }
+        if (lc == 0) {
+            if (lightBuf[0] == null) lightBuf[0] = new Light3D();
+            Light3D L = lightBuf[0];
+            L.type = Light3D.DIRECTIONAL;
+            L.color = 0xFFFFFFFF;
+            L.intensity = 1f;
+            L.setDirection(0.3f, -0.6f, -0.74f);
+            lc = 1;
+        }
+
+        Rasterizer3D.Options o = raster.options;
+        o.affine = retro.enabled && retro.affine;
+        o.snapVertices = retro.enabled && retro.snapVertices;
+        o.snapPixels = Math.max(1, retro.snapPixels);
+        o.fog = retro.enabled && retro.fog;
+        o.fogColor = retro.fogColor;
+        o.fogStart = retro.fogStart;
+        o.fogEnd = retro.fogEnd;
+        o.cull = true;
+        o.lighting = true;
+        o.ambient = 0.32f;
+        o.maxTriangles = edit ? 12000 : 30000;
+        raster.resize(bw, bh);
+        raster.clear(0x00000000);
+
+        modelError3 = "";
+        for (int i = 0; i < draw3Nodes.size(); i++) {
+            Node n = draw3Nodes.get(i);
+            try {
+                ModelCache.Model m = models.get(n.res);
+                if (m == null) continue;
+                float base = n.fit3 ? n.size3 / Math.max(0.0001f, m.mesh.maxDimension()) : 1f;
+                modelMat3.setTrs(n.px, n.py, n.pz, n.rx3, n.ry3, n.rz3,
+                        base * n.sx3, base * n.sy3, base * n.sz3);
+                float a = Math.max(0f, Math.min(1f, n.wa)) * (((n.mat3 >>> 24) & 0xFF) / 255f);
+                int alpha = Math.round(a * 255f);
+                if (alpha <= 3) continue;
+                int color = (alpha << 24) | (n.mat3 & 0xFFFFFF);
+                raster.draw(m.mesh, modelMat3, color, texture3(n, m), cam3, lightBuf, lc);
+            } catch (RuntimeException e) {
+                modelError3 = e.getMessage() == null ? "No pude dibujar el modelo 3D" : e.getMessage();
+            }
+        }
+
+        if (raster.pixels.length != bw * bh) return;
+        RetroFx.apply3D(raster.pixels, bw, bh, retro);
+        if (frame3 == null || frame3.getWidth() != bw || frame3.getHeight() != bh) {
+            frame3 = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        }
+        frame3.setPixels(raster.pixels, 0, bw, 0, 0, bw, bh);
+        rf3.set(0f, 0f, vw, vh);
+        p.setFilterBitmap(false);
+        c.drawBitmap(frame3, null, rf3, p);
+        p.setFilterBitmap(true);
+    }
+
+    /** Textura ARGB preparada para el rasterizador. */
+    static final class Tex3 implements Rasterizer3D.Texture {
+        final int w, h;
+        final int[] px;
+
+        Tex3(Bitmap b) {
+            w = b.getWidth();
+            h = b.getHeight();
+            px = new int[Math.max(1, w * h)];
+            if (w > 0 && h > 0) b.getPixels(px, 0, w, 0, 0, w, h);
+        }
+
+        public int width() {
+            return w;
+        }
+
+        public int height() {
+            return h;
+        }
+
+        public int argb(int x, int y) {
+            return px[y * w + x];
+        }
+    }
+
     // ================= Dibujo =================
     boolean editorWorkspace() {
         return edit && !snap;
@@ -3743,7 +4332,42 @@ public class Game {
         drawBottom = workspace ? (sh - oy) / sy : vh;
     }
 
+    /**
+     * Dibuja el juego. Si los efectos retro 2D están activos, la escena se
+     * renderiza primero en un búfer pequeño y luego se amplía con vecino más
+     * cercano. La correspondencia táctil se conserva.
+     */
     public void draw(Canvas c, int sw, int sh) {
+        if (!edit && !snap && retro.enabled && retro.apply2D && retro.pixelSize > 1
+                && sw > 0 && sh > 0) {
+            int div = Math.max(2, Math.min(16, retro.pixelSize));
+            int bw = Math.max(32, sw / div);
+            int bh = Math.max(32, sh / div);
+            if (frame2d == null || frame2d.getWidth() != bw || frame2d.getHeight() != bh) {
+                frame2d = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                frame2dCanvas = new Canvas(frame2d);
+                frame2dPixels = new int[bw * bh];
+            }
+            computeMap(sw, sh);
+            float ox0 = ox, oy0 = oy, sx0 = sx, sy0 = sy;
+            drawScene(frame2dCanvas, bw, bh);
+            ox = ox0;
+            oy = oy0;
+            sx = sx0;
+            sy = sy0;
+            frame2d.getPixels(frame2dPixels, 0, bw, 0, 0, bw, bh);
+            RetroFx.apply2D(frame2dPixels, bw, bh, retro);
+            frame2d.setPixels(frame2dPixels, 0, bw, 0, 0, bw, bh);
+            rf2d.set(0f, 0f, sw, sh);
+            p.setFilterBitmap(false);
+            c.drawBitmap(frame2d, null, rf2d, p);
+            p.setFilterBitmap(true);
+            return;
+        }
+        drawScene(c, sw, sh);
+    }
+
+    void drawScene(Canvas c, int sw, int sh) {
         computeMap(sw, sh);
         boolean workspace = editorWorkspace();
         c.drawColor(workspace ? 0xFF272B33 : 0xFF000000);
@@ -3761,6 +4385,7 @@ public class Game {
             c.drawColor(bg);
         }
         compute();
+        if (has3DNodes()) draw3DLayer(c);
         boolean uc = useCam && !snap;
         if (uc) {
             camM.reset();
@@ -3954,6 +4579,9 @@ public class Game {
                 if (edit && !snap) placeholder(c, n, a);
                 break;
             case "Sound":
+                break;
+            case "3D":
+                if (edit && !snap) placeholder(c, n, a);
                 break;
             case "Group":
                 if (edit && !snap) placeholder(c, n, a);
